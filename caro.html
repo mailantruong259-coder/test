@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cờ Caro</title>
-<meta name="claude:search" content="Game cờ caro (Gomoku, five in a row) trên bàn 15x15. Người chơi đặt X hoặc O, ai có 5 quân liên tiếp theo hàng ngang, dọc hoặc chéo thì thắng. Có chế độ chơi với máy hoặc 2 người, nút đi lại, ván mới và bảng điểm.">
+<meta name="claude:search" content="Game cờ caro (Gomoku, five in a row) trên bàn 15x15. Người chơi đặt X hoặc O, ai có 5 quân liên tiếp theo hàng ngang, dọc hoặc chéo thì thắng. Có chế độ chơi với máy hoặc 2 người, nút đi lại, ván mới và bảng điểm được lưu lại giữa các lần mở.">
 <style>@media (prefers-color-scheme: dark){:root:not([data-theme=light]) body{background:#2b2620;color:#eee}:root:not([data-theme=light]) .cell{background:#3a342c}}:root[data-theme=dark] body{background:#2b2620;color:#eee}:root[data-theme=dark] .cell{background:#3a342c}</style>
 <style>
   * { box-sizing: border-box; }
@@ -52,20 +52,26 @@
   </div>
   <div id="status"></div>
   <div id="board"></div>
-  <div class="score">X: <b id="scoreX">0</b> &nbsp;|&nbsp; O: <b id="scoreO">0</b></div>
+  <div class="score">X: <b id="scoreX">0</b> &nbsp;|&nbsp; O: <b id="scoreO">0</b> &nbsp;<button id="resetScore">Xoá điểm</button></div>
 
 <script>
 const SIZE = 15, WIN = 5;
 const boardEl = document.getElementById('board');
 const statusEl = document.getElementById('status');
 const modeEl = document.getElementById('mode');
-let board, current, gameOver, history;
-const score = { X: 0, O: 0 };
+let board, current, gameOver, history, winner;
+let score = { X: 0, O: 0 };
+try { score = { ...score, ...JSON.parse(localStorage.getItem('caro-score') || '{}') }; } catch {}
+function showScore() {
+  document.getElementById('scoreX').textContent = score.X;
+  document.getElementById('scoreO').textContent = score.O;
+  try { localStorage.setItem('caro-score', JSON.stringify(score)); } catch {}
+}
 const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
 
 function init() {
   board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-  current = 'X'; gameOver = false; history = [];
+  current = 'X'; gameOver = false; winner = null; history = [];
   boardEl.style.gridTemplateColumns = `repeat(${SIZE}, auto)`;
   boardEl.innerHTML = '';
   for (let r = 0; r < SIZE; r++)
@@ -100,8 +106,7 @@ function play(r, c) {
   const line = winLine(r, c);
   if (line) {
     line.forEach(([a, b]) => cellAt(a, b).classList.add('win'));
-    gameOver = true; score[current]++;
-    document.getElementById('score' + current).textContent = score[current];
+    gameOver = true; winner = current; score[current]++; showScore();
     statusEl.textContent = `🎉 ${current} thắng!`;
     return;
   }
@@ -170,6 +175,7 @@ function hasNeighbor(r, c) {
 }
 
 function undo() {
+  if (winner) { score[winner]--; winner = null; showScore(); }
   const steps = modeEl.value === 'ai' ? 2 : 1;
   for (let k = 0; k < steps && history.length; k++) {
     const [r, c] = history.pop();
@@ -187,7 +193,9 @@ function undo() {
 
 document.getElementById('reset').onclick = init;
 document.getElementById('undo').onclick = undo;
+document.getElementById('resetScore').onclick = () => { score = { X: 0, O: 0 }; showScore(); };
 modeEl.onchange = init;
+showScore();
 init();
 </script>
 </body>
