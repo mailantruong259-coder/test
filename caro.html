@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cờ Caro</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: system-ui, sans-serif;
+    background: #f4efe6; color: #333;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 20px;
+  }
+  h1 { margin: 0 0 10px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+  button, select {
+    font-size: 15px; padding: 6px 14px; border-radius: 6px;
+    border: 1px solid #999; background: #fff; cursor: pointer;
+  }
+  #status { font-size: 18px; font-weight: 600; margin-bottom: 10px; min-height: 24px; }
+  #board {
+    display: grid;
+    gap: 1px; background: #bbb; border: 2px solid #888;
+  }
+  .cell {
+    width: 32px; height: 32px; background: #fffdf8;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: bold; cursor: pointer; user-select: none;
+  }
+  .cell:hover { background: #f0e8d8; }
+  .cell.X { color: #d32f2f; }
+  .cell.O { color: #1565c0; }
+  .cell.last { background: #fff3c4; }
+  .cell.win { background: #b9f6ca; }
+  .score { margin-top: 10px; }
+  @media (max-width: 600px) { .cell { width: 22px; height: 22px; font-size: 16px; } }
+</style>
+</head>
+<body>
+  <h1>Cờ Caro</h1>
+  <div class="controls">
+    <select id="mode">
+      <option value="ai">Chơi với máy</option>
+      <option value="pvp">2 người chơi</option>
+    </select>
+    <button id="undo">Đi lại</button>
+    <button id="reset">Ván mới</button>
+  </div>
+  <div id="status"></div>
+  <div id="board"></div>
+  <div class="score">X: <b id="scoreX">0</b> &nbsp;|&nbsp; O: <b id="scoreO">0</b></div>
+
+<script>
+const SIZE = 15, WIN = 5;
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const modeEl = document.getElementById('mode');
+let board, current, gameOver, history;
+const score = { X: 0, O: 0 };
+const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
+
+function init() {
+  board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  current = 'X'; gameOver = false; history = [];
+  boardEl.style.gridTemplateColumns = `repeat(${SIZE}, auto)`;
+  boardEl.innerHTML = '';
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.onclick = () => onClick(r, c);
+      boardEl.appendChild(cell);
+    }
+  updateStatus();
+}
+
+const cellAt = (r, c) => boardEl.children[r * SIZE + c];
+const inside = (r, c) => r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+
+function onClick(r, c) {
+  if (gameOver || board[r][c]) return;
+  if (modeEl.value === 'ai' && current === 'O') return;
+  play(r, c);
+  if (!gameOver && modeEl.value === 'ai') setTimeout(aiMove, 150);
+}
+
+function play(r, c) {
+  board[r][c] = current;
+  history.push([r, c]);
+  const el = cellAt(r, c);
+  el.textContent = current; el.classList.add(current);
+  document.querySelectorAll('.cell.last').forEach(e => e.classList.remove('last'));
+  el.classList.add('last');
+
+  const line = winLine(r, c);
+  if (line) {
+    line.forEach(([a, b]) => cellAt(a, b).classList.add('win'));
+    gameOver = true; score[current]++;
+    document.getElementById('score' + current).textContent = score[current];
+    statusEl.textContent = `🎉 ${current} thắng!`;
+    return;
+  }
+  if (history.length === SIZE * SIZE) {
+    gameOver = true; statusEl.textContent = 'Hòa!'; return;
+  }
+  current = current === 'X' ? 'O' : 'X';
+  updateStatus();
+}
+
+function winLine(r, c) {
+  const p = board[r][c];
+  for (const [dr, dc] of DIRS) {
+    const line = [[r, c]];
+    for (const s of [1, -1]) {
+      let i = r + dr * s, j = c + dc * s;
+      while (inside(i, j) && board[i][j] === p) { line.push([i, j]); i += dr * s; j += dc * s; }
+    }
+    if (line.length >= WIN) return line;
+  }
+  return null;
+}
+
+function updateStatus() {
+  const who = modeEl.value === 'ai' ? (current === 'X' ? ' (bạn)' : ' (máy)') : '';
+  statusEl.textContent = `Lượt: ${current}${who}`;
+}
+
+// ---- AI đơn giản: chấm điểm từng ô theo thế công & thủ ----
+function lineScore(r, c, p) {
+  let total = 0;
+  for (const [dr, dc] of DIRS) {
+    let count = 1, open = 0;
+    for (const s of [1, -1]) {
+      let i = r + dr * s, j = c + dc * s;
+      while (inside(i, j) && board[i][j] === p) { count++; i += dr * s; j += dc * s; }
+      if (inside(i, j) && !board[i][j]) open++;
+    }
+    if (count >= 5) total += 1e6;
+    else if (open === 0) continue;
+    else total += [0, 1, 10, 100, 1000][count] * (open === 2 ? 10 : 1);
+  }
+  return total;
+}
+
+function aiMove() {
+  if (gameOver) return;
+  if (history.length === 0) return play(SIZE >> 1, SIZE >> 1);
+  let best = -1, moves = [];
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++) {
+      if (board[r][c] || !hasNeighbor(r, c)) continue;
+      const s = lineScore(r, c, 'O') * 1.1 + lineScore(r, c, 'X');
+      if (s > best) { best = s; moves = [[r, c]]; }
+      else if (s === best) moves.push([r, c]);
+    }
+  const [r, c] = moves[Math.floor(Math.random() * moves.length)];
+  play(r, c);
+}
+
+function hasNeighbor(r, c) {
+  for (let i = -2; i <= 2; i++)
+    for (let j = -2; j <= 2; j++)
+      if (inside(r + i, c + j) && board[r + i][c + j]) return true;
+  return false;
+}
+
+function undo() {
+  const steps = modeEl.value === 'ai' ? 2 : 1;
+  for (let k = 0; k < steps && history.length; k++) {
+    const [r, c] = history.pop();
+    board[r][c] = null;
+    const el = cellAt(r, c);
+    el.textContent = ''; el.className = 'cell';
+  }
+  document.querySelectorAll('.cell.win').forEach(e => e.classList.remove('win'));
+  document.querySelectorAll('.cell.last').forEach(e => e.classList.remove('last'));
+  if (history.length) { const [r, c] = history.at(-1); cellAt(r, c).classList.add('last'); }
+  gameOver = false;
+  current = history.length % 2 === 0 ? 'X' : 'O';
+  updateStatus();
+}
+
+document.getElementById('reset').onclick = init;
+document.getElementById('undo').onclick = undo;
+modeEl.onchange = init;
+init();
+</script>
+</body>
+</html>
