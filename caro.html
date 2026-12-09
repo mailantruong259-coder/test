@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cờ Caro</title>
-<meta name="claude:search" content="Game cờ caro (Gomoku, five in a row) trên bàn 15x15. Người chơi đặt X hoặc O, ai có 5 quân liên tiếp theo hàng ngang, dọc hoặc chéo thì thắng. Có chế độ chơi với máy hoặc 2 người, nút đi lại, ván mới và bảng điểm được lưu lại giữa các lần mở.">
+<meta name="claude:search" content="Game cờ caro (Gomoku, five in a row) trên bàn 15x15. Người chơi đặt X hoặc O, ai có 5 quân liên tiếp theo hàng ngang, dọc hoặc chéo thì thắng. Có chế độ chơi với máy (chọn bạn hoặc máy đi trước) hoặc 2 người, nút đi lại, ván mới và bảng điểm được lưu lại giữa các lần mở.">
 <style>@media (prefers-color-scheme: dark){:root:not([data-theme=light]) body{background:#2b2620;color:#eee}:root:not([data-theme=light]) .cell{background:#3a342c}}:root[data-theme=dark] body{background:#2b2620;color:#eee}:root[data-theme=dark] .cell{background:#3a342c}</style>
 <style>
   * { box-sizing: border-box; }
@@ -47,6 +47,10 @@
       <option value="ai">Chơi với máy</option>
       <option value="pvp">2 người chơi</option>
     </select>
+    <select id="first">
+      <option value="human">Bạn đi trước</option>
+      <option value="ai">Máy đi trước</option>
+    </select>
     <button id="undo">Đi lại</button>
     <button id="reset">Ván mới</button>
   </div>
@@ -59,6 +63,10 @@ const SIZE = 15, WIN = 5;
 const boardEl = document.getElementById('board');
 const statusEl = document.getElementById('status');
 const modeEl = document.getElementById('mode');
+const firstEl = document.getElementById('first');
+const isAI = () => modeEl.value === 'ai';
+const aiSide = () => firstEl.value === 'ai' ? 'X' : 'O';
+const other = p => p === 'X' ? 'O' : 'X';
 let board, current, gameOver, history, winner;
 let score = { X: 0, O: 0 };
 try { score = { ...score, ...JSON.parse(localStorage.getItem('caro-score') || '{}') }; } catch {}
@@ -83,6 +91,7 @@ function init() {
       boardEl.appendChild(cell);
     }
   updateStatus();
+  maybeAI();
 }
 
 const cellAt = (r, c) => boardEl.children[r * SIZE + c];
@@ -90,9 +99,13 @@ const inside = (r, c) => r >= 0 && r < SIZE && c >= 0 && c < SIZE;
 
 function onClick(r, c) {
   if (gameOver || board[r][c]) return;
-  if (modeEl.value === 'ai' && current === 'O') return;
+  if (isAI() && current === aiSide()) return;
   play(r, c);
-  if (!gameOver && modeEl.value === 'ai') setTimeout(aiMove, 150);
+  maybeAI();
+}
+
+function maybeAI() {
+  if (!gameOver && isAI() && current === aiSide()) setTimeout(aiMove, 150);
 }
 
 function play(r, c) {
@@ -131,7 +144,7 @@ function winLine(r, c) {
 }
 
 function updateStatus() {
-  const who = modeEl.value === 'ai' ? (current === 'X' ? ' (bạn)' : ' (máy)') : '';
+  const who = isAI() ? (current === aiSide() ? ' (máy)' : ' (bạn)') : '';
   statusEl.textContent = `Lượt: ${current}${who}`;
 }
 
@@ -153,13 +166,13 @@ function lineScore(r, c, p) {
 }
 
 function aiMove() {
-  if (gameOver) return;
+  if (gameOver || current !== aiSide()) return;
   if (history.length === 0) return play(SIZE >> 1, SIZE >> 1);
   let best = -1, moves = [];
   for (let r = 0; r < SIZE; r++)
     for (let c = 0; c < SIZE; c++) {
       if (board[r][c] || !hasNeighbor(r, c)) continue;
-      const s = lineScore(r, c, 'O') * 1.1 + lineScore(r, c, 'X');
+      const s = lineScore(r, c, current) * 1.1 + lineScore(r, c, other(current));
       if (s > best) { best = s; moves = [[r, c]]; }
       else if (s === best) moves.push([r, c]);
     }
@@ -176,8 +189,9 @@ function hasNeighbor(r, c) {
 
 function undo() {
   if (winner) { score[winner]--; winner = null; showScore(); }
-  const steps = modeEl.value === 'ai' ? 2 : 1;
-  for (let k = 0; k < steps && history.length; k++) {
+  const turnAt = n => n % 2 === 0 ? 'X' : 'O';
+  // Chế độ máy: lùi đến khi về lượt của bạn
+  for (let k = 0; history.length && (k === 0 || (isAI() && turnAt(history.length) === aiSide())); k++) {
     const [r, c] = history.pop();
     board[r][c] = null;
     const el = cellAt(r, c);
@@ -187,14 +201,15 @@ function undo() {
   document.querySelectorAll('.cell.last').forEach(e => e.classList.remove('last'));
   if (history.length) { const [r, c] = history.at(-1); cellAt(r, c).classList.add('last'); }
   gameOver = false;
-  current = history.length % 2 === 0 ? 'X' : 'O';
+  current = turnAt(history.length);
   updateStatus();
+  maybeAI();
 }
 
 document.getElementById('reset').onclick = init;
 document.getElementById('undo').onclick = undo;
 document.getElementById('resetScore').onclick = () => { score = { X: 0, O: 0 }; showScore(); };
-modeEl.onchange = init;
+modeEl.onchange = firstEl.onchange = () => { firstEl.disabled = !isAI(); init(); };
 showScore();
 init();
 </script>
